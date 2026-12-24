@@ -32,7 +32,7 @@ def private_key(create=False):
     path = Path(os.environ["LOCALAPPDATA"]) / "NubeLocal" / "worker.dpapi"
     if not path.exists():
         if not create:
-            raise SystemExit("Usa la cuenta de Windows y el equipo donde configuraste NubeLocal.")
+            raise SystemExit("Usa la cuenta de Windows y el equipo donde configuraste Cloude Zeth.")
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(protect(secrets.token_hex(32).encode()))
     return protect(path.read_bytes(), True)

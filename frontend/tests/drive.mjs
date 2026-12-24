@@ -1,5 +1,7 @@
 import { chromium, expect } from '@playwright/test'
 import assert from 'node:assert/strict'
+import { BlobReader, BlobWriter, ZipWriter } from '@zip.js/zip.js/lib/zip-core-native.js'
+import { readFile } from 'node:fs/promises'
 
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chrome' })
 const url = process.env.TEST_URL || 'http://127.0.0.1:5173'
@@ -19,16 +21,51 @@ const submitName = async (name) => {
 }
 try {
   await page.goto(url)
+  await expect(page).toHaveTitle(/Cloude Zeth/)
+  await expect(page.locator('.brand')).toHaveText('Cloude Zeth')
+  await expect(page.locator('.folderCard small').first()).toHaveText('3 elementos')
   await expect(page.locator('.fileCard')).toHaveCount(8)
   await page.locator('.language').click()
   await label('English').click()
   await page.waitForTimeout(350)
   await expect(page.locator('h1 .glow')).toBeVisible()
-  await expect(page.locator('h1 .word')).toHaveText('My files')
+  await expect(page.locator('h1 > .word')).toHaveText('My files')
   await page.locator('.language').click()
   await label('Digimoji').click()
+  await expect(page.locator('.fileName .glow').first()).toBeVisible()
   await page.waitForTimeout(1100)
-  await expect(page.locator('h1 .digi')).toBeVisible()
+  await expect(page.locator('h1 > .word .digi')).toBeVisible()
+  await expect(page.locator('.fileName strong .digi')).toHaveCount(8)
+  await expect(page.locator('.folderCard strong .digi')).toHaveCount(4)
+  await expect(page.locator('.fileName strong .digi').first()).toHaveCSS('font-family', /Digimoji/)
+  await clickFile('Recursos.zip')
+  await expect(page.locator('.crumbs .digi').last()).toHaveText('Recursos.zip')
+  await expect(page.locator('.folderCard strong .digi')).toHaveCount(2)
+  await expect(button('Subir archivos')).toHaveCount(0)
+  await clickFile('Código')
+  await clickFile('demo.py')
+  await expect(page.locator('.cm-content')).toContainText('saludar')
+  await expect(page.locator('.preview .dialogHead strong .digi')).toHaveText('demo.py')
+  await expect(page.locator('.details dd').first()).toHaveCSS('font-family', /Digimoji/)
+  await expect(page.locator('.cm-scroller')).toHaveCSS('font-family', /Digimoji/)
+  await expect(button('Editar')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await button('Subir un nivel').click()
+  await page.locator('.search input').fill('demo.py')
+  await expect(page.locator('.fileCard')).toHaveCount(1)
+  await button('Acciones demo.py').click()
+  const member = page.waitForEvent('download')
+  await label('Descargar').click()
+  const py = await member
+  assert.equal(py.suggestedFilename(), 'demo.py')
+  assert.match(await readFile(await py.path(), 'utf8'), /def saludar/)
+  await button('Acciones demo.py').click()
+  await label('Guardar una copia').click()
+  await submitName('copia.py')
+  await root()
+  await clickFile('copia.py')
+  await expect(button('Editar')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.locator('.language').click()
   await label('Español').click()
   await page.waitForTimeout(1100)
@@ -80,7 +117,28 @@ try {
   await expect(page.locator('.table')).toBeVisible()
   await page.locator('.search input').fill('')
   await button('Cuadrícula').click()
+  const zip = new ZipWriter(new BlobWriter(), { useWebWorkers: false })
+  const sample = await readFile(new URL('../public/demo/recursos.zip', import.meta.url))
+  await zip.add('Pruebas/archivos.zip', new BlobReader(new Blob([sample])))
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Ejemplo.ZIP',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(await (await zip.close()).arrayBuffer()),
+  })
+  await clickFile('Ejemplo.ZIP')
+  await clickFile('Pruebas')
+  await clickFile('archivos.zip')
   await page.setViewportSize({ width: 390, height: 844 })
+  await clickFile('Imágenes')
+  await clickFile('Aura violeta.jpg')
+  await expect(page.locator('.media img')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.crumbs')).toContainText('archivos.zip')
+  await page.locator('.crumbs button').filter({ hasText: 'Pruebas' }).click()
+  await expect(page.locator('.fileCard')).toHaveCount(1)
+  await button('Subir un nivel').click()
+  await button('Subir un nivel').click()
+  await expect(page.locator('.archiveTools')).toHaveCount(0)
   await button('Menu').click()
   await page.locator('nav button').nth(2).click()
   await expect(page.locator('.fileCard')).toHaveCount(2)
@@ -90,7 +148,9 @@ try {
   await page.keyboard.press('Escape')
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.deepEqual(errors, [])
-  console.log('OK · idioma, carpetas, archivos, descargas, editor, vista previa, papelera, búsqueda, móvil')
+  console.log(
+    'OK · Digimoji, ZIP anidados, copias, descarga, editor, vista previa, papelera, búsqueda, móvil',
+  )
 } finally {
   await browser.close()
 }

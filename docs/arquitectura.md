@@ -8,6 +8,12 @@
 4. Los archivos se almacenan en R2 con claves aleatorias. El Worker valida la sesión antes de escribir y R2 comprueba el SHA-256. Al descargar, el Worker pide la clave del objeto a la API y responde como adjunto sin caché. Vue crea vistas previas temporales. Los archivos HTML se muestran como texto.
 5. La API guarda el catálogo de esta cuenta en el documento `personal` de la colección `nube_v2` en Atlas. Cada elemento tiene identificador, carpeta padre, nombre, fechas UTC, tamaño, favorito, estado de papelera y versión. Los archivos también tienen MIME, huella y clave interna. La API excluye las claves de almacenamiento de los listados.
 
+## Exploración de ZIP
+
+Vue carga zip.js al abrir el primer ZIP. Descarga el contenedor una vez para navegar y mantiene su índice en memoria, separado del catálogo. Los directorios implícitos se reconstruyen a partir de las rutas. Las vistas previas y descargas descomprimen individualmente los elementos en el navegador. Solo la acción explícita de guardar una copia crea un archivo en la nube.
+
+Se admiten tres niveles de ZIP anidados, hasta 5.000 elementos por ZIP y 48 niveles de ruta. Cada archivo descomprimido se limita a 90 MiB. Se rechazan rutas absolutas, recorridos al directorio superior, enlaces simbólicos y nombres en conflicto. Los elementos cifrados aparecen con candado. El archivo ZIP original siempre se puede descargar.
+
 ## Escrituras y borrados
 
 El catálogo tiene una revisión que se compara antes de reemplazarlo. Una edición de contenido comprueba además la versión del archivo. El límite de 5.000 entradas mantiene el catálogo acotado. Para un volumen mayor habría que paginar y separar las entradas.

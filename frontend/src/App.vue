@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import {
   Folder,
   Star,
@@ -41,6 +41,8 @@ import {
   EyeOff,
   FolderOpen,
   LockKeyhole,
+  ArrowUp,
+  FolderOutput,
 } from '@lucide/vue'
 import {
   api,
@@ -104,19 +106,26 @@ const picker = ref(),
   drag = ref(0),
   restoring = ref(localStorage.getItem('private') === 'yes')
 const messageTimer = ref()
+const zipFolder = shallowRef(null)
+const zipBusy = ref(false)
+const archiveOf = (dir) => (dir?.members ? dir : dir?.archive)
+const zipRoot = computed(() => archiveOf(zipFolder.value))
+const childCount = (i) => i.entries?.length ?? children(i.id).length
+let navigation = 0
 if (!restoring.value) loadDemo()
 
 const searching = computed(() => query.value.trim().length > 0)
-const trail = computed(() =>
-  parent.value
-    ? [...ancestors(lookup.value.get(parent.value)), lookup.value.get(parent.value)].filter(Boolean)
-    : [],
-)
+const trail = computed(() => {
+  const dir = zipFolder.value || lookup.value.get(parent.value)
+  return dir ? [...ancestors(dir), dir] : []
+})
 const title = computed(() => (searching.value ? 'results' : section.value))
 const trash = computed(() => section.value === 'trash')
 const visible = computed(() => {
   const q = query.value.trim().toLowerCase()
-  const filtered = items.value.filter((i) => {
+  const pool = zipFolder.value ? (q ? zipRoot.value.members : zipFolder.value.entries) : items.value
+  const filtered = pool.filter((i) => {
+    if (zipFolder.value) return i.name.toLowerCase().includes(q)
     if (trash.value) return i.trashed && i.name.toLowerCase().includes(q)
     if (i.trashed || ancestors(i).some((p) => p.trashed)) return false
     if (q) return i.name.toLowerCase().includes(q)
@@ -142,28 +151,46 @@ const destinations = computed(() =>
       !ancestors(i).some((a) => a.trashed || a === target.value),
   ),
 )
-const actions = computed(() =>
-  trash.value
-    ? [
-        ['restore', RotateCcw],
-        ['purge', Trash2],
-      ]
-    : [
-        ['open', ExternalLink],
-        ['details', Info],
-        ...(!target.value?.folder ? [['download', Download]] : []),
-        [target.value?.star ? 'unstar' : 'star', Star],
-        ['rename', Pencil],
-        ['move', FolderInput],
-        ['bin', Trash2],
-      ],
-)
+const actions = computed(() => {
+  if (trash.value)
+    return [
+      ['restore', RotateCcw],
+      ['purge', Trash2],
+    ]
+  const result = [
+    ['open', ExternalLink],
+    ['details', Info],
+  ]
+  if (!target.value?.folder) result.push(['download', Download])
+  if (zipFolder.value) {
+    if (!target.value?.folder) result.push(['extract', FolderOutput])
+    return result
+  }
+  return [
+    ...result,
+    [target.value?.star ? 'unstar' : 'star', Star],
+    ['rename', Pencil],
+    ['move', FolderInput],
+    ['bin', Trash2],
+  ]
+})
 function notify(s) {
   clearTimeout(messageTimer.value)
   toast.value = s
   messageTimer.value = setTimeout(() => (toast.value = ''), 3600)
 }
-function navigate(where = 'home', id = '') {
+function closeZips(keep) {
+  let root = zipRoot.value
+  while (root && root !== keep) {
+    root.close()
+    root = root.archive
+  }
+  target.value = null
+}
+function navigate(where = 'home', id = '', zip = null) {
+  navigation++
+  closeZips(archiveOf(zip))
+  zipFolder.value = zip
   parent.value = id
   section.value = where
   query.value = ''
@@ -171,10 +198,38 @@ function navigate(where = 'home', id = '') {
   menu.value = ''
   window.scrollTo({ top: 0 })
 }
+function visit(dir) {
+  if (dir?.entries) navigate('home', parent.value, dir)
+  else navigate('home', dir?.id || '')
+}
+function up() {
+  if (searching.value) query.value = ''
+  else visit(trail.value.at(-2))
+}
+async function enterZip(item) {
+  if (zipRoot.value?.depth >= 3) throw Error('zipNested')
+  const start = navigation
+  zipBusy.value = true
+  try {
+    const [{ readZip }, blob] = await Promise.all([import('./zip'), content(item)])
+    if (start !== navigation) return
+    const zip = await readZip(item, blob)
+    if (start !== navigation) return zip.close()
+    if (!zipFolder.value) parent.value = item.parent
+    zipFolder.value = zip
+    target.value = null
+    section.value = 'home'
+    query.value = ''
+    window.scrollTo({ top: 0 })
+  } finally {
+    zipBusy.value = false
+  }
+}
 function open(i) {
   menu.value = ''
   if (trash.value) return show('restore', i)
-  if (i.folder) navigate('home', i.id)
+  if (i.folder) visit(i)
+  else if (ext(i) === 'zip') perform(() => enterZip(i))
   else preview.value = { item: i, mode: 'preview' }
 }
 function show(which, item = null) {
@@ -183,8 +238,8 @@ function show(which, item = null) {
   drawer.value = false
   dialog.value = which
   failure.value = ''
-  entry.value = which === 'rename' ? item.name : which === 'newFile' ? 'notas.md' : ''
-  destination.value = item?.parent || ''
+  entry.value = ['rename', 'extract'].includes(which) ? item.name : which === 'newFile' ? 'notas.md' : ''
+  destination.value = which === 'extract' ? parent.value : item?.parent || ''
   pass.value = repeat.value = password.value = ''
   showPass.value = false
   nextTick(() => {
@@ -279,6 +334,10 @@ function submit() {
         return
       }
       if (op === 'change') msg = 'saved'
+    } else if (op === 'extract') {
+      const data = await content(target.value)
+      await write(entry.value, destination.value, data)
+      msg = 'extracted'
     } else if (op === 'newFolder' || op === 'newFile') {
       created = await write(
         entry.value,
@@ -340,6 +399,7 @@ function selectOption(key) {
   menu.value = ''
 }
 async function upload(list) {
+  if (zipFolder.value) return notify(t('zipReadonly'))
   if (!list?.length || busy.value || preview.value || dialog.value || restoring.value) return
   const filesToSend = Array.from(list)
   const folder = parent.value
@@ -363,6 +423,7 @@ async function upload(list) {
 function keydown(e) {
   if (dialog.value || preview.value) return
   if (e.key === 'Escape') {
+    if (zipFolder.value && !drawer.value && !menu.value && document.activeElement !== search.value) up()
     menu.value = ''
     drawer.value = false
     if (document.activeElement === search.value) search.value.blur()
@@ -385,6 +446,7 @@ onMounted(() => {
   window.addEventListener('resize', closeMenu)
 })
 onBeforeUnmount(() => {
+  closeZips()
   window.removeEventListener('keydown', keydown)
   window.removeEventListener('scroll', closeMenu)
   window.removeEventListener('resize', closeMenu)
@@ -394,6 +456,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="app"
+    :class="{ digimoji: lang === 'digi' }"
     @click="menu = ''"
     @dragover.prevent
     @dragenter.prevent="drag++"
@@ -403,7 +466,7 @@ onBeforeUnmount(() => {
     <div v-if="drawer" class="veil" @click="drawer = false"></div>
     <aside class="sidebar" :class="{ drawer }">
       <button class="brand" @click="navigate()">
-        <img src="/nube.svg" alt="" />Nube<span>Local</span>
+        <img src="/nube.svg" alt="" /><T text="Cloude " /><T class="brandZeth" text="Zeth" />
       </button>
       <nav>
         <button
@@ -429,21 +492,26 @@ onBeforeUnmount(() => {
         <div class="progress">
           <i :style="{ width: Math.min(100, (total / capacity) * 100) + '%' }"></i>
         </div>
-        <small>{{ size(total) }} <T k="of" /> {{ size(capacity) }}</small>
+        <small><T :text="size(total)" /> <T k="of" /> <T :text="size(capacity)" /></small>
       </div>
     </aside>
     <main>
       <header class="top">
         <button class="iconBtn mobile" @click="drawer = true" aria-label="Menu"><Menu /></button>
         <label class="search">
-          <Search /><input ref="search" v-model="query" :aria-label="t('search')" autocomplete="off" />
-          <span v-if="!query" class="placeholder"><T k="search" /></span>
+          <Search /><input
+            ref="search"
+            v-model="query"
+            :aria-label="t(zipFolder ? 'zipSearch' : 'search')"
+            autocomplete="off"
+          />
+          <span v-if="!query" class="placeholder"><T :k="zipFolder ? 'zipSearch' : 'search'" /></span>
           <button v-if="query" :title="t('clear')" class="iconBtn" @click="query = ''"><X /></button>
           <kbd v-else>/</kbd>
         </label>
         <div class="tools">
           <button class="language" :aria-label="t('language')" @click.stop="popup($event, 'lang')">
-            <Languages />{{ lang === 'digi' ? 'DG' : lang.toUpperCase() }}<ChevronDown />
+            <Languages /><T :text="lang === 'digi' ? 'DG' : lang.toUpperCase()" /><ChevronDown />
           </button>
           <div class="divider"></div>
           <button
@@ -460,7 +528,9 @@ onBeforeUnmount(() => {
             :aria-label="t(demo ? 'enter' : 'account')"
           >
             <template v-if="demo && !restoring"><LogIn /><T k="enter" /></template>
-            <template v-else><b>ZA</b><span>Zeth Álvarez</span><ChevronDown /></template>
+            <template v-else
+              ><b><T text="ZA" /></b><T text="Zeth Álvarez" /><ChevronDown
+            /></template>
           </button>
         </div>
       </header>
@@ -475,36 +545,45 @@ onBeforeUnmount(() => {
       </section>
       <section v-else class="workspace">
         <div class="intro">
-          <h1 v-if="!trail.length || searching">
+          <h1 v-if="!trail.length || (searching && !zipFolder)">
             <T :k="title" /><button v-if="demo" class="miniDemo" @click.stop="popup($event, 'account')">
-              Demo
+              <T text="Demo" />
             </button>
           </h1>
           <div v-else class="crumbs">
+            <button
+              v-if="zipFolder"
+              class="iconBtn zipUp"
+              :title="t('zipUp')"
+              :aria-label="t('zipUp')"
+              @click="up"
+            >
+              <ArrowUp />
+            </button>
             <button @click="navigate()"><T k="home" /></button>
             <template v-for="i in trail" :key="i.id"
-              ><ChevronRight /><button @click="navigate('home', i.id)">{{ i.name }}</button></template
-            >
+              ><ChevronRight /><button @click="visit(i)"><T :text="i.name" /></button
+            ></template>
           </div>
-          <div class="buttons" v-if="!trash">
+          <div class="buttons archiveTools" v-if="zipFolder">
+            <span class="readonly"><LockKeyhole :size="14" /><T k="zipReadonly" /></span>
+            <button class="btn" @click="action('download', zipRoot)">
+              <Download /><T k="zipDownload" />
+            </button>
+          </div>
+          <div class="buttons" v-else-if="!trash">
             <button class="btn" @click="show('newFolder')"><FolderPlus /><T k="newFolder" /></button>
             <button class="btn primary" :disabled="busy" @click="picker.click()" :title="t('limit')">
               <CloudUpload /><T k="upload" />
             </button>
           </div>
-          <input
-            type="file"
-            multiple
-            hidden
-            ref="picker"
-            @change="picked"
-          />
+          <input type="file" multiple hidden ref="picker" @change="picked" />
         </div>
 
         <template v-if="folders.length">
           <div class="heading">
             <h2>
-              <T k="folders" /><span>{{ folders.length }}</span>
+              <T k="folders" /><span><T :text="folders.length" /></span>
             </h2>
           </div>
           <div class="cards folderGrid">
@@ -539,10 +618,9 @@ onBeforeUnmount(() => {
                   <path d="M4 17q1-2 5-2h39q4 0 5 3" stroke="#F4DAFF" opacity=".7" />
                 </svg>
                 <span class="label"
-                  ><strong>{{ f.name }}</strong
+                  ><strong><T :text="f.name" /></strong
                   ><small
-                    >{{ children(f.id).length }}
-                    <T :k="children(f.id).length === 1 ? 'element' : 'elements'" /></small
+                    ><T :text="childCount(f)" />{{ ' ' }}<T :k="childCount(f) === 1 ? 'element' : 'elements'" /></small
                 ></span>
               </button>
               <button
@@ -557,11 +635,11 @@ onBeforeUnmount(() => {
         </template>
         <div class="heading fileHeading">
           <h2>
-            <T k="files" /><span>{{ files.length }}</span>
+            <T k="files" /><span><T :text="files.length" /></span>
           </h2>
           <div class="controls">
             <button
-              v-if="!trash"
+              v-if="!trash && !zipFolder"
               class="iconBtn"
               :aria-label="t('newFile')"
               :title="t('newFile')"
@@ -569,7 +647,7 @@ onBeforeUnmount(() => {
             >
               <FilePlus2 />
             </button>
-            <button v-if="!demo" class="iconBtn" :title="t('refresh')" @click="reload">
+            <button v-if="!demo && !zipFolder" class="iconBtn" :title="t('refresh')" @click="reload">
               <RefreshCw />
             </button>
             <button class="sort" :title="t('sort')" @click.stop="popup($event, 'sort')">
@@ -595,7 +673,7 @@ onBeforeUnmount(() => {
           <h3>
             <T :k="searching ? 'noMatch' : trash ? 'emptyTrash' : section === 'home' ? 'empty' : 'blank'" />
           </h3>
-          <p v-if="section === 'home' && !searching"><T k="hint" /></p>
+          <p v-if="section === 'home' && !searching && !zipFolder"><T k="hint" /></p>
         </div>
         <div v-else-if="files.length" :class="view === 'grid' ? 'cards' : 'table'">
           <div v-if="view === 'list'" class="columns"><T k="name" /><T k="modified" /><T k="size" /></div>
@@ -610,19 +688,17 @@ onBeforeUnmount(() => {
               <span class="fileName">
                 <component :is="icon(f)" :class="['fileIcon', kind(f), ext(f) === 'pdf' ? 'pdf' : '']" />
                 <span class="label"
-                  ><strong>{{ f.name }}</strong
+                  ><strong><T :text="f.name" /></strong
                   ><small v-if="view === 'grid'"
-                    >{{ size(f.size) }} <i>·</i> {{ date(f.modified) }}</small
-                  ></span
-                >
+                    ><T :text="size(f.size)" /> <i>·</i> <T :text="date(f.modified)" /></small
+                ></span>
               </span>
               <template v-if="view === 'list'"
-                ><small>{{ date(f.modified) }}</small
-                ><small>{{ size(f.size) }}</small></template
-              >
+                ><small><T :text="date(f.modified)" /></small><small><T :text="size(f.size)" /></small
+              ></template>
             </button>
             <button
-              v-if="!trash"
+              v-if="!trash && !zipFolder"
               class="iconBtn favorite"
               :class="{ starred: f.star }"
               :aria-label="t(f.star ? 'unstar' : 'star') + ' ' + f.name"
@@ -630,6 +706,7 @@ onBeforeUnmount(() => {
             >
               <Star />
             </button>
+            <LockKeyhole v-if="f.locked" class="zipLock" :size="16" />
             <button
               class="iconBtn more"
               :aria-label="t('actions') + ' ' + f.name"
@@ -657,17 +734,14 @@ onBeforeUnmount(() => {
         <button
           v-for="(label, k) in { es: 'Español', en: 'English', digi: 'Digimoji' }"
           :key="k"
+          :title="label"
           @click="selectOption(k)"
         >
           {{ label }} <span v-if="k === 'digi'" class="digi">A B C</span><Check v-if="lang === k" />
         </button>
       </template>
       <template v-if="menu === 'sort'">
-        <button
-          v-for="k in ['latest', 'oldest', 'alpha', 'biggest']"
-          :key="k"
-          @click="selectOption(k)"
-        >
+        <button v-for="k in ['latest', 'oldest', 'alpha', 'biggest']" :key="k" @click="selectOption(k)">
           <T :k="k" /><Check v-if="sort === k" />
         </button>
       </template>
@@ -732,18 +806,24 @@ onBeforeUnmount(() => {
             </template>
           </template>
           <template v-else-if="['purge', 'restore'].includes(dialog)"
-            ><strong>{{ target?.name }}</strong>
+            ><strong><T :text="target?.name" /></strong>
             <p v-if="dialog === 'purge'"><T k="irreversible" /></p
           ></template>
-          <label v-else-if="dialog === 'move'"
-            >{{ t('location') }}
-            <select v-model="destination">
-              <option value="">{{ t('home') }}</option>
-              <option v-for="f in destinations" :key="f.id" :value="f.id">
-                {{ [...ancestors(f), f].map((i) => i.name).join(' / ') }}
-              </option>
-            </select>
-          </label>
+          <template v-else-if="dialog === 'move' || dialog === 'extract'">
+            <label v-if="dialog === 'extract'"
+              >{{ t('name') }}<input v-model="entry" maxlength="200" required
+            /></label>
+            <label
+              >{{ t('location') }}
+              <select v-model="destination">
+                <option value="">{{ t('home') }}</option>
+                <option v-for="f in destinations" :key="f.id" :value="f.id">
+                  {{ [...ancestors(f), f].map((i) => i.name).join(' / ') }}
+                </option>
+              </select>
+            </label>
+            <p v-if="dialog === 'extract'">{{ t('changedCopy') }}</p>
+          </template>
           <label v-else>{{ t('name') }}<input v-model="entry" maxlength="200" required /></label>
           <p v-if="demo && dialog !== 'login'" class="muted">{{ t('temporary') }}</p>
           <p v-if="failure" class="error" role="alert">{{ failure }}</p>
@@ -769,13 +849,15 @@ onBeforeUnmount(() => {
       </form>
     </dialog>
     <Preview v-if="preview" v-bind="preview" @close="preview = null" @message="notify" />
-    <div class="toast" role="status" v-if="toast || uploading">
-      <LoaderCircle v-if="uploading" class="spin" />{{ uploading || toast }}
+    <div class="toast" role="status" v-if="toast || uploading || zipBusy">
+      <LoaderCircle v-if="uploading || zipBusy" class="spin" />{{
+        zipBusy ? t('zipLoading') : uploading || toast
+      }}
     </div>
     <div class="drop" v-if="drag > 0">
       <CloudUpload :size="58" />
-      <h2><T k="drop" /></h2>
-      <p>{{ t('limit') }}</p>
+      <h2><T :k="zipFolder ? 'zipReadonly' : 'drop'" /></h2>
+      <p v-if="!zipFolder">{{ t('limit') }}</p>
     </div>
   </div>
 </template>

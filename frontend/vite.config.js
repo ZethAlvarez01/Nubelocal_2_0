@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   plugins: [vue()],
+  optimizeDeps: { include: ['@zip.js/zip.js/lib/zip-core-native.js'] },
   server: {
     proxy: {
       '/api': {

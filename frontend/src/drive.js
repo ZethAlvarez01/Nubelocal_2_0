@@ -66,8 +66,8 @@ export function date(iso, full = false) {
 }
 export function ancestors(i) {
   const chain = []
-  while (i?.parent) {
-    i = lookup.value.get(i.parent)
+  while (i?.zipParent || i?.parent) {
+    i = i.zipParent || lookup.value.get(i.parent)
     if (i) chain.unshift(i)
   }
   return chain
@@ -107,6 +107,7 @@ export async function refresh() {
   blobs.clear()
 }
 export async function content(i) {
+  if (i.zipParent) return i.read()
   if (!demo.value) return api('files/' + i.id + '/content')
   if (blobs.has(i.id)) return blobs.get(i.id)
   const response = await fetch(i.src)
@@ -134,6 +135,7 @@ function validate(name, parent, id) {
 }
 const now = () => new Date().toISOString()
 export async function write(name, parent, blob = null, old = null) {
+  if (old?.zipParent) throw Error('zipReadonly')
   name = name.trim()
   validate(name, parent, old?.id)
   if (blob?.size > 90 * 1024 * 1024) throw Error('large')
@@ -169,6 +171,7 @@ export async function write(name, parent, blob = null, old = null) {
   return old || lookup.value.get(result.id)
 }
 export async function act(item, op, value = '') {
+  if (item.zipParent) throw Error('zipReadonly')
   if (op === 'purge') {
     if (!demo.value) await api('files/' + item.id, 'DELETE')
     const removed = new Set(
@@ -258,17 +261,17 @@ export function loadDemo() {
   add(
     'Arquitectura API.pdf',
     'arquitectura.pdf',
-    2724,
+    2731,
     'application/pdf',
     '',
     false,
     '/demo/arquitectura.png',
   )
   add('Aura violeta.jpg', 'aura.jpg', 93729, 'image/jpeg', '', true)
-  add('Recursos.zip', 'recursos.zip', 93429, 'application/zip')
+  add('Recursos.zip', 'recursos.zip', 173070, 'application/zip')
   add('Tokio.jpg', 'tokio.jpg', 860323, 'image/jpeg')
   const config = JSON.stringify(
-    { name: 'nubelocal', version: '2.0.0', private: true, scripts: { dev: 'vite', build: 'vite build' } },
+    { name: 'cloude-zeth', version: '2.0.0', private: true, scripts: { dev: 'vite', build: 'vite build' } },
     null,
     2,
   )
@@ -278,15 +281,15 @@ export function loadDemo() {
   add('config.json', config, 0, 'application/json', projects)
   add(
     'README.md',
-    '# NubeLocal\n\n## Tareas\n\n- [x] Conectar la API\n- [ ] Revisar las fotos',
+    '# Cloude Zeth\n\n## Tareas\n\n- [x] Conectar la API\n- [ ] Revisar las fotos',
     0,
     'text/markdown',
     projects,
   )
-  add('Guía.pdf', 'arquitectura.pdf', 2724, 'application/pdf', documents, false, '/demo/arquitectura.png')
+  add('Guía.pdf', 'arquitectura.pdf', 2731, 'application/pdf', documents, false, '/demo/arquitectura.png')
   add('Notas.txt', 'Revisar las versiones y ordenar las carpetas.', 0, 'text/plain', documents)
   add('Japón.jpg', 'tokio.jpg', 860323, 'image/jpeg', gallery)
   add('Costa.jpg', 'mar.jpg', 302936, 'image/jpeg', gallery)
-  add('Kit.zip', 'recursos.zip', 93429, 'application/zip', resources)
+  add('Kit.zip', 'recursos.zip', 173070, 'application/zip', resources)
   items.value = data
 }

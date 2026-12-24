@@ -1,6 +1,6 @@
-# NubeLocal 2.0
+# Cloude Zeth
 
-[Probar NubeLocal](https://nube.zethalvarezh.com/) · [Portafolio de Zeth Álvarez](https://zethalvarezh.com/#proyectos) · [Arquitectura y operación](docs/arquitectura.md)
+[Probar Cloude Zeth](https://nube.zethalvarezh.com/) · [Portafolio de Zeth Álvarez](https://zethalvarezh.com/#proyectos) · [Arquitectura y operación](docs/arquitectura.md)
 
 Nube personal de una cuenta. Vue 3 y FastAPI permiten guardar archivos, consultar metadatos y editar código desde un navegador. El portafolio abre una demo interactiva con datos de ejemplo. En la demo, los cambios viven en la memoria de la pestaña y se descartan al recargar, iniciar sesión o reiniciarla.
 
@@ -16,7 +16,8 @@ El acceso inicial depende de un secreto protegido por Windows fuera del reposito
 - Pulsa **/** o **Ctrl+K** para buscar por nombre. Usa el menú de tres puntos o clic derecho para ver detalles, mover, renombrar, marcar favoritos, descargar o enviar a la papelera.
 - Abre un archivo para consultar su ubicación, fechas locales, MIME, tamaño, versión y SHA-256. Hay vista previa de imágenes, PDF, audio y video compatibles con el navegador, código y texto.
 - El botón de hoja con **+** crea un archivo de texto. Usa **Editar** y **Ctrl+S** o **⌘S**. Si otra sesión se adelantó, descarga tus cambios antes de actualizar.
-- Cambia de idioma con el selector superior. La interfaz pasa por glifos Digimoji letra por letra. Los nombres y el contenido de los archivos se conservan.
+- Cambia entre español, inglés y Digimoji con el selector superior. La transición letra por letra incluye los nombres, las rutas y los metadatos. El alfabeto cambia en pantalla y los datos originales se conservan para buscar, editar y descargar.
+- Abre **Recursos.zip** en la demo para probar el explorador ZIP. Usa la ruta o la flecha para subir de nivel. Puedes buscar, abrir y descargar elementos dentro del ZIP. El menú **Guardar una copia** permite elegir nombre y carpeta para editar la copia por separado.
 - El límite inicial de la aplicación es 5 GB en total, 5.000 elementos y 90 MiB por archivo. La papelera ocupa espacio. La edición admite texto UTF-8 de hasta 1 MiB. El número de versión evita sobrescrituras concurrentes y no constituye un historial recuperable.
 
 ## Desarrollo local en Windows

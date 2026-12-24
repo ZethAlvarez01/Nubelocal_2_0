@@ -2,20 +2,30 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { lang, t } from './i18n'
 
-const props = defineProps({ k: String })
-const value = computed(() => t(props.k))
+const props = defineProps({ k: String, text: [String, Number] })
+const value = computed(() => (props.k ? t(props.k) : String(props.text ?? '')))
 const frame = ref(null)
+const el = ref()
 let raf
 function stop() {
   cancelAnimationFrame(raf)
   frame.value = null
 }
 onBeforeUnmount(stop)
-watch(lang, (next, old) => {
+watch([lang, value], ([next, newValue], [old, oldValue]) => {
   stop()
+  if (
+    old === next ||
+    !el.value ||
+    !newValue.trim() ||
+    (oldValue === newValue && old !== 'digi' && next !== 'digi')
+  )
+    return
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const from = Array.from(t(props.k, old)),
-    to = Array.from(t(props.k, next))
+  const rect = el.value.getBoundingClientRect()
+  if (rect.bottom < 0 || rect.top > innerHeight || !rect.width) return
+  const from = Array.from(oldValue),
+    to = Array.from(newValue)
   const count = Math.max(from.length, to.length)
   const start = performance.now()
   function tick(now) {
@@ -33,10 +43,9 @@ watch(lang, (next, old) => {
   }
   tick(start)
 })
-watch(() => props.k, stop)
 </script>
 <template>
-  <span class="word" :aria-label="value"
+  <span ref="el" class="word" :class="{ literal: !k }" :aria-label="value"
     ><template v-if="frame"
       ><span :class="{ digi: frame.next === 'digi' }">{{ frame.parts[0] }}</span
       ><span class="digi glow">{{ frame.parts[1] }}</span

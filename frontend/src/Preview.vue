@@ -49,12 +49,15 @@ const meta = computed(() => [
   ['type', f.folder ? t('folder') : f.mime || 'application/octet-stream'],
   [
     f.folder ? 'elements' : 'size',
-    f.folder ? children(f.id).length : size(f.size) + ' (' + f.size.toLocaleString() + ' B)',
+    f.folder
+      ? (f.entries?.length ?? children(f.id).length)
+      : size(f.size) + ' (' + f.size.toLocaleString() + ' B)',
   ],
+  ...(f.packed != null ? [['packed', size(f.packed)]] : []),
   ['location', location.value],
-  ['created', date(f.created, true)],
+  ...(f.created ? [['created', date(f.created, true)]] : []),
   ['modified', date(f.modified, true)],
-  ...(!f.folder ? [['version', String(f.version)]] : []),
+  ...(!f.folder && !f.zipParent ? [['version', String(f.version)]] : []),
 ])
 function beforeUnload(e) {
   if (dirty.value) {
@@ -140,9 +143,9 @@ onBeforeUnmount(() => {
     <div class="previewShell">
       <div class="dialogHead">
         <component :is="icon(f)" :class="['fileIcon', type]" />
-        <strong>{{ f.name }}{{ dirty ? ' *' : '' }}</strong>
+        <strong><T :text="f.name" />{{ dirty ? ' *' : '' }}</strong>
         <button
-          v-if="text !== null && !f.trashed"
+          v-if="text !== null && !f.trashed && !f.zipParent"
           class="btn primary slim"
           :disabled="busy"
           @click="editing ? (dirty ? save() : (editing = false)) : (editing = true)"
@@ -202,7 +205,7 @@ onBeforeUnmount(() => {
           ></audio>
           <div v-else class="fallback">
             <component :is="icon(f)" :size="66" />
-            <p>{{ f.folder ? f.name : t('unsupported') }}</p>
+            <p v-if="!error"><T :text="f.folder ? f.name : t('unsupported')" /></p>
             <button v-if="file" class="btn" @click="download(file, f.name)">
               <Download /><T k="download" />
             </button>

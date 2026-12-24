@@ -60,11 +60,20 @@ function color(s) {
 </script>
 <template>
   <div class="thumb" :class="type" ref="tile">
-    <img v-if="picture" :src="picture" alt="" loading="lazy" :class="{ paper: item.thumb }" />
+    <template v-if="picture">
+      <img :src="picture" alt="" loading="lazy" :class="{ paper: item.thumb }" />
+      <img
+        v-if="item.thumb === '/demo/arquitectura.png'"
+        src="/demo/arquitectura-digi.png"
+        alt=""
+        loading="lazy"
+        class="paper digiPaper"
+      />
+    </template>
     <pre
       v-else-if="excerpt"
       aria-hidden="true"
-    ><span v-for="(s,i) in tokens" :key="i" :class="i%2 ? color(s) : ''">{{s}}</span></pre>
+    ><T v-for="(s,i) in tokens" :key="i" :class="i%2 ? color(s) : ''" :text="s"/></pre>
     <svg v-else-if="type === 'archive'" class="zip" width="84" height="92" viewBox="0 0 84 92" fill="none">
       <defs>
         <linearGradient id="paper" x1=".27" y1="0" x2=".59" y2="1">
