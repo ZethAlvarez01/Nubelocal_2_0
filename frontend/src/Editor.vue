@@ -50,8 +50,8 @@ onMounted(() => {
         if (u.docChanged) emit('change', u.state.doc.toString())
       }),
       EditorView.theme({
-        '&': { height: '100%', backgroundColor: '#100c16' },
-        '.cm-gutters': { backgroundColor: '#16111e' },
+        '&': { height: '100%', backgroundColor: '#100b15' },
+        '.cm-gutters': { backgroundColor: '#100b15', border: 'none', color: '#5f566c' },
         '.cm-scroller': { fontFamily: 'Consolas,monospace', fontSize: '14px', lineHeight: '1.7' },
         '.cm-content': { padding: '18px 0' },
       }),

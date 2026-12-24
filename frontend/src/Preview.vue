@@ -21,7 +21,7 @@ const props = defineProps({ item: Object, mode: String })
 const emit = defineEmits(['close', 'message'])
 const f = props.item,
   type = kind(f)
-const details = ref(props.mode === 'details' || window.innerWidth > 980)
+const details = ref(props.mode === 'details')
 const box = ref(),
   loading = ref(!f.folder),
   editing = ref(props.mode === 'edit'),
@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="error" class="error">{{ error }}</p>
       <div class="previewBody">
-        <div class="media">
+        <div class="media" @click.self="close">
           <LoaderCircle v-if="loading" class="spin" />
           <Editor
             v-else-if="text !== null"

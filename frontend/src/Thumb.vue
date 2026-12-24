@@ -74,21 +74,10 @@ function color(s) {
       v-else-if="excerpt"
       aria-hidden="true"
     ><T v-for="(s,i) in tokens" :key="i" :class="i%2 ? color(s) : ''" :text="s"/></pre>
-    <svg v-else-if="type === 'archive'" class="zip" width="84" height="92" viewBox="0 0 84 92" fill="none">
-      <defs>
-        <linearGradient id="paper" x1=".27" y1="0" x2=".59" y2="1">
-          <stop stop-color="#ffdc93" />
-          <stop offset="1" stop-color="#d9884a" />
-        </linearGradient>
-      </defs>
-      <path d="M19 5h30l20 20v53q0 9-9 9H19q-9 0-9-9V14q0-9 9-9" fill="url(#paper)" />
-      <path d="M49 5v12q0 8 8 8h12" fill="#fff1bb" />
-      <path d="M29 5v36m6-31v34" stroke="#814123" stroke-width="6" stroke-dasharray="5 5" />
-      <rect x="24" y="41" width="16" height="20" rx="5" fill="#8d4f30" />
-      <path d="M29 55h6" stroke="#ffd395" stroke-width="3" />
-    </svg>
     <div v-else class="generic">
-      <component :is="icon(item)" :size="50" /><b>{{ ext(item).slice(0, 10) }}</b>
+      <component :is="icon(item)" :class="['fileIcon', type, ext(item) === 'pdf' ? 'pdf' : '']" /><b>{{
+        ext(item).slice(0, 10)
+      }}</b>
     </div>
   </div>
 </template>

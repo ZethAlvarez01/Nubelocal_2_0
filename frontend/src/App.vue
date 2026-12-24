@@ -594,29 +594,7 @@ onBeforeUnmount(() => {
               @contextmenu.prevent.stop="popup($event, 'actions', f)"
             >
               <button class="stretch" @click="open(f)" :title="f.name">
-                <svg class="folderArt" viewBox="0 0 56 46" fill="none" aria-hidden="true">
-                  <defs>
-                    <linearGradient :id="'back' + f.id" x1="0" x2="0.4" y1="0" y2="1">
-                      <stop stop-color="#E2BFFF" />
-                      <stop offset="1" stop-color="#8542C1" />
-                    </linearGradient>
-                    <linearGradient :id="'front' + f.id" x1=".05" x2=".85" y1="0" y2="1">
-                      <stop stop-color="#D4A5FF" />
-                      <stop offset=".55" stop-color="#AC6DE7" />
-                      <stop offset="1" stop-color="#7840B4" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M2 9a6 6 0 0 1 6-6h11c6 0 6 6 11 6h16q6 0 6 6v20q0 7-6 7H9a7 7 0 0 1-7-7Z"
-                    :fill="'url(#back' + f.id + ')'"
-                  />
-                  <rect x="6" y="12" width="43" height="22" rx="4" fill="#ECD8FF" />
-                  <path
-                    d="M2 20a5 5 0 0 1 5-5h42q6 0 5 6l-2 15q-1 7-8 7H11q-7 0-8-7Z"
-                    :fill="'url(#front' + f.id + ')'"
-                  />
-                  <path d="M4 17q1-2 5-2h39q4 0 5 3" stroke="#F4DAFF" opacity=".7" />
-                </svg>
+                <Folder class="folderIcon" aria-hidden="true" />
                 <span class="label"
                   ><strong><T :text="f.name" /></strong
                   ><small
